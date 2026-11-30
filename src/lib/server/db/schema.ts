@@ -368,6 +368,10 @@ export const items = pgTable('items', {
 	blurb: text('blurb').notNull().default(''),
 	category: itemCategory('category').notNull(),
 	price: integer('price').notNull(),
+	valueCents: integer('value_cents').notNull(),
+	priceMultiplier: numeric('price_multiplier', { precision: 3, scale: 2, mode: 'number' })
+		.notNull()
+		.default(1),
 	imageUrl: text('image_url'),
 	logos: text('logos').array().notNull().default([]),
 	stock: integer('stock'),

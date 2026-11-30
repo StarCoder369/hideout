@@ -2,7 +2,7 @@ import { db, schema } from './db/index.js';
 import { DEFAULT_SEASON_CONFIG } from './db/schema.js';
 import { roundDates } from '../game/phase.js';
 
-const ITEMS: (typeof schema.items.$inferInsert)[] = [
+const ITEMS: Omit<typeof schema.items.$inferInsert, 'valueCents'>[] = [
 	{
 		name: 'Hardware grant',
 		blurb: 'A stackable grant for boards, sensors and parts for your next build.',
@@ -225,7 +225,9 @@ export async function seedIfEmpty() {
 				.insert(schema.rounds)
 				.values({ seasonId: season.id, number: n, ...roundDates(start, n) });
 		}
-		await tx.insert(schema.items).values(ITEMS);
+		await tx
+			.insert(schema.items)
+			.values(ITEMS.map((i) => ({ ...i, valueCents: i.price * DEFAULT_SEASON_CONFIG.acornCents })));
 		console.log('Seeded Season 1 and the shop.');
 	});
 }

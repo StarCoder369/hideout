@@ -27,8 +27,7 @@
 					{#if item.category === 'grant'}
 						<GrantCard
 							name={item.name}
-							price={item.price}
-							acornCents={data.acornCents}
+							cents={item.valueCents}
 							image={item.imageUrl}
 							logos={item.logos}
 						/>

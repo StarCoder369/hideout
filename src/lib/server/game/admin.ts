@@ -21,7 +21,15 @@ import { notify } from '../notify.js';
 import { inviteCounts } from '../invites.js';
 import { DEFAULT_SEASON_CONFIG, type SeasonConfig } from '../db/schema.js';
 import { counts as bugCounts } from '../../game/score.js';
-import { balance, lockUser, seasonConfig, viewRound, type RoundView } from './season.js';
+import { itemPrice } from '../../game/price.js';
+import {
+	balance,
+	currentSeason,
+	lockUser,
+	seasonConfig,
+	viewRound,
+	type RoundView
+} from './season.js';
 import {
 	GameError,
 	SCREENSHOTS,
@@ -734,7 +742,8 @@ export type ItemInput = {
 	name: string;
 	blurb: string;
 	category: string;
-	price: number;
+	valueCents: number;
+	priceMultiplier: number;
 	stock: number | null;
 	maxPerUser: number | null;
 	imageUrl: string;
@@ -765,8 +774,14 @@ export async function saveItem(admin: SessionUser, id: number | null, input: Ite
 		throw new GameError('Give the item a name (2-80 characters).');
 	if (!(CATEGORIES as readonly string[]).includes(input.category))
 		throw new GameError('Pick a category.');
-	if (!Number.isInteger(input.price) || input.price < 1)
-		throw new GameError('The price must be a whole number of acorns, 1 or more.');
+	if (!Number.isInteger(input.valueCents) || input.valueCents < 1)
+		throw new GameError('Give the item a dollar value above $0.');
+	if (
+		!Number.isFinite(input.priceMultiplier) ||
+		input.priceMultiplier < 0.25 ||
+		input.priceMultiplier > 4
+	)
+		throw new GameError('Hacker value should be between 0.25 and 4.');
 	if (input.stock !== null && (!Number.isInteger(input.stock) || input.stock < 0))
 		throw new GameError('Stock must be a whole number, or empty for no limit.');
 	if (input.maxPerUser !== null && (!Number.isInteger(input.maxPerUser) || input.maxPerUser < 1))
@@ -782,7 +797,13 @@ export async function saveItem(admin: SessionUser, id: number | null, input: Ite
 		name,
 		blurb: input.blurb.trim().slice(0, 500),
 		category: input.category as (typeof CATEGORIES)[number],
-		price: input.price,
+		valueCents: input.valueCents,
+		priceMultiplier: input.priceMultiplier,
+		price: itemPrice(
+			input.valueCents,
+			input.priceMultiplier,
+			seasonConfig(await currentSeason()).acornCents
+		),
 		stock: input.stock,
 		maxPerUser: input.maxPerUser,
 		imageUrl: imageUrl || null,

@@ -1,19 +1,17 @@
 <script lang="ts">
 	let {
 		name,
-		price,
-		acornCents,
+		cents,
 		image = null,
 		logos = []
 	}: {
 		name: string;
-		price: number;
-		acornCents: number;
+		cents: number;
 		image?: string | null;
 		logos?: string[];
 	} = $props();
 
-	const dollars = $derived((price * acornCents) / 100);
+	const dollars = $derived(cents / 100);
 	const amount = $derived(Number.isInteger(dollars) ? `${dollars}` : dollars.toFixed(2));
 </script>
 

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Acorn from '#lib/ui/Acorn.svelte';
+	import { itemPrice } from '#lib/game/price.js';
 	import StaffFlash from '#lib/ui/staff/StaffFlash.svelte';
 	import { keep } from '#lib/ui/staff/forms.js';
 	import Fields from '../_components/Fields.svelte';
@@ -20,6 +21,14 @@
 	];
 
 	const nextSort = $derived(Math.max(0, ...data.items.map((i) => i.sort)) + 1);
+
+	let value = $derived<number | null>(item ? item.valueCents / 100 : null);
+	let multiplier = $derived(item?.priceMultiplier ?? 1);
+	const preview = $derived(
+		value && value > 0 && multiplier > 0
+			? itemPrice(Math.round(value * 100), multiplier, data.acornCents)
+			: null
+	);
 </script>
 
 <StaffFlash {form} />
@@ -36,6 +45,7 @@
 				<tr>
 					<th>Item</th>
 					<th>Kind</th>
+					<th class="n">Value</th>
 					<th class="n">Price</th>
 					<th class="n">Stock</th>
 					<th class="n">Max each</th>
@@ -51,13 +61,17 @@
 							<span class="meta">{i.blurb}</span>
 						</td>
 						<td>{i.category}</td>
+						<td class="n">
+							${i.valueCents / 100}
+							{#if i.priceMultiplier !== 1}<span class="meta">×{i.priceMultiplier}</span>{/if}
+						</td>
 						<td class="n"><Acorn size={14} /> {i.price}</td>
 						<td class="n">{i.stock ?? '∞'}</td>
 						<td class="n">{i.maxPerUser ?? '-'}</td>
 						<td class="n">{i.sold}</td>
 					</tr>
 				{:else}
-					<tr><td colspan="6" class="muted">No items yet. Add the first one.</td></tr>
+					<tr><td colspan="7" class="muted">No items yet. Add the first one.</td></tr>
 				{/each}
 			</tbody>
 		</Table>
@@ -93,16 +107,38 @@
 								</select>
 							</div>
 							<div class="field">
-								<label for="price">Price in acorns</label>
+								<label for="value">Value in $ <span class="hint">what they get</span></label>
 								<input
-									id="price"
-									name="price"
+									id="value"
+									name="value"
 									type="number"
-									min="1"
-									step="1"
-									value={item?.price ?? ''}
+									min="0.01"
+									step="0.01"
+									bind:value
 									required
 								/>
+							</div>
+							<div class="field">
+								<label for="multiplier">
+									Hacker value <span class="hint">under 1 = cheaper, over 1 = pricier</span>
+								</label>
+								<input
+									id="multiplier"
+									name="multiplier"
+									type="number"
+									min="0.25"
+									max="4"
+									step="0.01"
+									bind:value={multiplier}
+									required
+								/>
+							</div>
+							<div class="field">
+								<span class="label">Price</span>
+								<p class="preview">
+									<Acorn size={14} />
+									{preview ?? '-'}
+								</p>
 							</div>
 							<div class="field">
 								<label for="stock">Stock <span class="hint">empty = no limit</span></label>
@@ -189,5 +225,18 @@
 	}
 	tr.editing td {
 		background: var(--well);
+	}
+	.label {
+		display: block;
+		font-weight: 600;
+		margin-bottom: var(--s-1);
+	}
+	.preview {
+		display: flex;
+		align-items: center;
+		gap: var(--s-1);
+		min-height: 44px;
+		margin: 0;
+		font-weight: 600;
 	}
 </style>
