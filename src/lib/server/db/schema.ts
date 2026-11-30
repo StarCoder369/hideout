@@ -164,6 +164,8 @@ export const projects = pgTable('projects', {
 	updateDescription: text('update_description'),
 	hackatimeProjects: jsonb('hackatime_projects').$type<string[]>().notNull().default([]),
 	kairosProjects: jsonb('kairos_projects').$type<string[]>().notNull().default([]),
+	kairosExemptNote: text('kairos_exempt_note'),
+	kairosExemptBy: integer('kairos_exempt_by').references(() => users.id),
 	screenshots: jsonb('screenshots').$type<string[]>().notNull().default([]),
 	createdAt: created(),
 	updatedAt: ts('updated_at').notNull().defaultNow()

@@ -5,6 +5,7 @@ import {
 	eq,
 	ilike,
 	inArray,
+	isNotNull,
 	isNull,
 	like,
 	ne,
@@ -14,13 +15,21 @@ import {
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db, schema } from '../db/index.js';
+import { now } from '../clock.js';
 import { logAudit } from '../audit.js';
 import { notify } from '../notify.js';
 import { inviteCounts } from '../invites.js';
 import { DEFAULT_SEASON_CONFIG, type SeasonConfig } from '../db/schema.js';
 import { counts as bugCounts } from '../../game/score.js';
 import { balance, lockUser, seasonConfig, viewRound, type RoundView } from './season.js';
-import { GameError } from './ships.js';
+import {
+	GameError,
+	SCREENSHOTS,
+	projectFields,
+	reviewShip,
+	saveScreenshots,
+	type ProjectInput
+} from './ships.js';
 import { reviewUnmerged } from './bugs.js';
 import { refreshClaimed } from './hours.js';
 import { suggestVerdict, voidUser } from './rounds.js';
@@ -328,6 +337,7 @@ export async function shipDetail(id: number) {
 		perDay: hoursPerDay(row.ship.claimedHours, row.round.buildStartsAt, shippedAt),
 		reviewer: await names(row.ship.reviewerId),
 		verdictBy: await names(row.ship.verdictBy),
+		kairosExemptBy: await names(row.project.kairosExemptBy),
 		past,
 		fixes,
 		queue: queue.map((q) => ({ id: q.ship.id, userId: q.ship.userId })),
@@ -1181,4 +1191,137 @@ export async function queueUnified(admin: SessionUser, id: number | null) {
 		count: done.length
 	});
 	return done.length;
+}
+
+export async function findProjects(q: string) {
+	const term = q.trim().replace(/^[#@]/, '');
+	const pattern = `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+	const where = term
+		? or(
+				ilike(schema.projects.name, pattern),
+				ilike(builder.name, pattern),
+				ilike(builder.githubLogin, pattern),
+				/^\d+$/.test(term) ? eq(schema.projects.id, Number(term)) : undefined
+			)
+		: undefined;
+	return db
+		.select({
+			id: schema.projects.id,
+			name: schema.projects.name,
+			kairosProjects: schema.projects.kairosProjects,
+			kairosExempt: sql<boolean>`${schema.projects.kairosExemptNote} is not null`,
+			updatedAt: schema.projects.updatedAt,
+			owner: { id: builder.id, name: builder.name },
+			ship: { id: schema.ships.id, status: schema.ships.status }
+		})
+		.from(schema.projects)
+		.innerJoin(builder, eq(builder.id, schema.projects.ownerId))
+		.leftJoin(schema.ships, eq(schema.ships.projectId, schema.projects.id))
+		.where(where)
+		.orderBy(desc(schema.projects.id))
+		.limit(100);
+}
+
+export async function projectDetail(id: number) {
+	const [row] = await db
+		.select({
+			project: schema.projects,
+			owner: {
+				id: builder.id,
+				name: builder.name,
+				githubLogin: builder.githubLogin,
+				slackId: builder.slackId
+			},
+			ship: schema.ships,
+			round: { number: schema.rounds.number, status: schema.rounds.status },
+			exemptBy: actor.name
+		})
+		.from(schema.projects)
+		.innerJoin(builder, eq(builder.id, schema.projects.ownerId))
+		.leftJoin(schema.ships, eq(schema.ships.projectId, schema.projects.id))
+		.leftJoin(schema.rounds, eq(schema.rounds.id, schema.ships.roundId))
+		.leftJoin(actor, eq(actor.id, schema.projects.kairosExemptBy))
+		.where(eq(schema.projects.id, id));
+	return row ?? null;
+}
+
+export type AdminProjectInput = Omit<ProjectInput, 'isUpdate'> & { removeScreenshots: boolean[] };
+
+export async function editProject(admin: SessionUser, projectId: number, input: AdminProjectInput) {
+	const fields = projectFields(input);
+	const [current] = await db
+		.select()
+		.from(schema.projects)
+		.where(eq(schema.projects.id, projectId));
+	if (!current) throw new GameError('Project not found.');
+	const saved = await saveScreenshots(input.screenshots);
+	const screenshots = Array.from(
+		{ length: SCREENSHOTS },
+		(_, i) => saved[i] ?? (input.removeScreenshots[i] ? null : (current.screenshots[i] ?? null))
+	).filter((url): url is string => Boolean(url));
+	const next = { ...fields, screenshots };
+	const changed = (Object.keys(next) as (keyof typeof next)[]).filter(
+		(k) => JSON.stringify(next[k]) !== JSON.stringify(current[k])
+	);
+	if (!changed.length) throw new GameError('Nothing changed.');
+	await db
+		.update(schema.projects)
+		.set({ ...next, updatedAt: now() })
+		.where(eq(schema.projects.id, projectId));
+	await logAudit(admin.id, 'project.edited', { type: 'project', id: projectId }, { changed });
+}
+
+export async function setKairosExempt(admin: SessionUser, projectId: number, reason: string) {
+	const note = reason.trim();
+	if (note.length < 3) throw new GameError('Write why. Reviewers see it on the ship.');
+	if (note.length > 500) throw new GameError('Keep the reason under 500 characters.');
+	const [p] = await db
+		.update(schema.projects)
+		.set({ kairosExemptNote: note, kairosExemptBy: admin.id })
+		.where(eq(schema.projects.id, projectId))
+		.returning({ id: schema.projects.id });
+	if (!p) throw new GameError('Project not found.');
+	await logAudit(admin.id, 'project.kairos_exempt', { type: 'project', id: projectId }, { note });
+}
+
+export async function clearKairosExempt(admin: SessionUser, projectId: number) {
+	const [p] = await db
+		.update(schema.projects)
+		.set({ kairosExemptNote: null, kairosExemptBy: null })
+		.where(and(eq(schema.projects.id, projectId), isNotNull(schema.projects.kairosExemptNote)))
+		.returning({ id: schema.projects.id });
+	if (!p) throw new GameError('This project has no Kairos exception.');
+	await logAudit(admin.id, 'project.kairos_exempt_removed', { type: 'project', id: projectId });
+}
+
+export async function reopenShip(admin: SessionUser, projectId: number, note: string) {
+	const [s] = await db
+		.select({ id: schema.ships.id, status: schema.ships.status, roundStatus: schema.rounds.status })
+		.from(schema.ships)
+		.innerJoin(schema.rounds, eq(schema.rounds.id, schema.ships.roundId))
+		.where(eq(schema.ships.projectId, projectId));
+	if (!s) throw new GameError("This project hasn't shipped.");
+	if (s.status === 'changes') throw new GameError("It's already open for changes.");
+	if (s.status === 'approved')
+		throw new GameError('Approved ships already paid out acorns, so they stay shipped.');
+	if (s.roundStatus === 'closed') throw new GameError('That round is closed.');
+	await reviewShip(admin, s.id, { decision: 'changes', tier: null, approvedHours: null, note });
+}
+
+export async function deleteProject(admin: SessionUser, projectId: number) {
+	await db.transaction(async (tx) => {
+		const [p] = await tx
+			.select({ name: schema.projects.name, ownerId: schema.projects.ownerId })
+			.from(schema.projects)
+			.where(eq(schema.projects.id, projectId))
+			.for('update');
+		if (!p) throw new GameError('Project not found.');
+		const [s] = await tx
+			.select({ id: schema.ships.id })
+			.from(schema.ships)
+			.where(eq(schema.ships.projectId, projectId));
+		if (s) throw new GameError("This project has a ship, so it can't be deleted.");
+		await tx.delete(schema.projects).where(eq(schema.projects.id, projectId));
+		await logAudit(admin.id, 'project.deleted', { type: 'project', id: projectId }, p, tx);
+	});
 }

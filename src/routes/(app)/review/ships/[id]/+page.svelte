@@ -132,6 +132,12 @@
 							names={ship.kairosProjects}
 							unpicked="No Kairos projects picked"
 						/>
+						{#if data.project.kairosExemptNote}
+							<p class="quote warn small">
+								Allowed to ship without Kairos by {data.kairosExemptBy ?? 'an admin'}: {data.project
+									.kairosExemptNote}
+							</p>
+						{/if}
 					</dd>
 				{/if}
 				<dt>Per day</dt>

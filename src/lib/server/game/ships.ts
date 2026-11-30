@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, inArray, ne, sql } from 'drizzle-orm';
 import { db, isUniqueViolation, schema } from '../db/index.js';
 import { now } from '../clock.js';
 import { logAudit } from '../audit.js';
@@ -48,10 +48,15 @@ export function isLocked(ship: Pick<Ship, 'status'> | null) {
 	return Boolean(ship && ship.status !== 'changes');
 }
 
+const { kairosExemptNote, kairosExemptBy: _, ...projectColumns } = getTableColumns(schema.projects);
+
 function projectRows() {
 	return db
 		.select({
-			project: schema.projects,
+			project: {
+				...projectColumns,
+				kairosExempt: sql<boolean>`${kairosExemptNote} is not null`
+			},
 			ship: schema.ships,
 			round: { number: schema.rounds.number }
 		})
@@ -96,7 +101,7 @@ export async function createProject(user: SessionUser, name: string) {
 	return project;
 }
 
-export async function saveProject(user: SessionUser, projectId: number, input: ProjectInput) {
+export function projectFields(input: Omit<ProjectInput, 'isUpdate' | 'screenshots'>) {
 	const name = checkName(input.name);
 	const repoUrl = input.repoUrl.trim();
 	const repo = repoUrl ? github.parseRepo(repoUrl) : null;
@@ -113,17 +118,37 @@ export async function saveProject(user: SessionUser, projectId: number, input: P
 		throw new GameError('Pick up to 20 Hackatime projects.');
 	if (input.kairosProjects.length > 20 || input.kairosProjects.some((p) => p.length > 200))
 		throw new GameError('Pick up to 20 Kairos projects.');
-	const update = input.isUpdate ? input.updateDescription.trim() : '';
+	const update = input.updateDescription.trim();
 	if (update.length > 1000) throw new GameError("Keep what's new under 1000 characters.");
+	return {
+		name,
+		description,
+		repoUrl: repo ? `https://github.com/${repo.owner}/${repo.repo}` : null,
+		demoUrl: demoUrl || null,
+		hackatimeProjects: [...new Set(input.hackatimeProjects)],
+		kairosProjects: [...new Set(input.kairosProjects)],
+		updateDescription: update || null
+	};
+}
+
+export async function saveScreenshots(files: (File | null)[]) {
+	const uploads = await Promise.all(
+		files.slice(0, SCREENSHOTS).map((f) => (f ? screenshotBytes(f) : null))
+	);
+	return Promise.all(uploads.map((b) => (b ? storage.saveImage(b) : null)));
+}
+
+export async function saveProject(user: SessionUser, projectId: number, input: ProjectInput) {
+	const fields = projectFields({
+		...input,
+		updateDescription: input.isUpdate ? input.updateDescription : ''
+	});
 
 	const row = await projectFor(user.id, projectId);
 	if (!row) throw new GameError('Project not found.');
 	if (isLocked(row.ship)) throw new GameError("This project is shipped, so it can't be edited.");
 
-	const uploads = await Promise.all(
-		input.screenshots.slice(0, SCREENSHOTS).map((f) => (f ? screenshotBytes(f) : null))
-	);
-	const saved = await Promise.all(uploads.map((b) => (b ? storage.saveImage(b) : null)));
+	const saved = await saveScreenshots(input.screenshots);
 
 	return db.transaction(async (tx) => {
 		await lockUser(tx, user.id);
@@ -143,17 +168,7 @@ export async function saveProject(user: SessionUser, projectId: number, input: P
 		).filter((url): url is string => Boolean(url));
 		const [project] = await tx
 			.update(schema.projects)
-			.set({
-				name,
-				description,
-				repoUrl: repo ? `https://github.com/${repo.owner}/${repo.repo}` : null,
-				demoUrl: demoUrl || null,
-				hackatimeProjects: [...new Set(input.hackatimeProjects)],
-				kairosProjects: [...new Set(input.kairosProjects)],
-				updateDescription: update || null,
-				screenshots,
-				updatedAt: now()
-			})
+			.set({ ...fields, screenshots, updatedAt: now() })
 			.where(and(eq(schema.projects.id, projectId), eq(schema.projects.ownerId, user.id)))
 			.returning();
 		return project;
@@ -193,7 +208,7 @@ export async function shipProject(user: SessionUser, projectId: number, input: P
 		throw new GameError(`Add ${SCREENSHOTS} screenshots of your project.`);
 	if (!project.hackatimeProjects.length)
 		throw new GameError('Pick at least one Hackatime project.');
-	if (kairos.enabled() && !project.kairosProjects.length)
+	if (kairos.enabled() && !project.kairosProjects.length && !project.kairosExemptNote)
 		throw new GameError('Pick at least one Kairos project.');
 	if (input.isUpdate && !project.updateDescription)
 		throw new GameError("You ticked the update box, so say what's new.");

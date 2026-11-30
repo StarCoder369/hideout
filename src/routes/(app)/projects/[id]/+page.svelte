@@ -145,6 +145,7 @@
 			htDown={data.htDown}
 			kairosProjects={data.kairosProjects}
 			kairos={data.kairos}
+			kairosExempt={project.kairosExempt}
 			taken={data.taken}
 			building={data.building}
 			screenshots={project.screenshots}

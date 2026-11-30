@@ -30,6 +30,7 @@
 		{ href: '/admin/shop', label: 'Shop' },
 		{ href: '/admin/orders', label: 'Orders', n: counts.orders },
 		{ href: '/admin/users', label: 'Users' },
+		{ href: '/admin/projects', label: 'Projects' },
 		{ href: '/admin/audit', label: 'Audit log' },
 		{ href: '/admin/unified', label: 'Airtable', n: counts.unified, alarm: true }
 	]);

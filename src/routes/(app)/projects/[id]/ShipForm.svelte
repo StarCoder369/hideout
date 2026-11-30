@@ -25,6 +25,7 @@
 		htDown,
 		kairosProjects,
 		kairos,
+		kairosExempt,
 		taken,
 		building,
 		screenshots,
@@ -40,6 +41,7 @@
 		htDown: boolean;
 		kairosProjects: { name: string; seconds: number }[];
 		kairos: 'off' | 'none' | 'down' | 'ok';
+		kairosExempt: boolean;
 		taken: string[];
 		building: boolean;
 		screenshots: string[];
@@ -257,7 +259,9 @@
 					Kairos projects
 					<span class="hint">Pick the ones you worked on for this.</span>
 				</legend>
-				{#if kairos === 'none'}
+				{#if kairosExempt}
+					<p class="note">Staff said this project can ship without Kairos.</p>
+				{:else if kairos === 'none'}
 					<p class="note">
 						You need Kairos to ship. Get it at <a
 							href="https://kairos.hackclub.com"
@@ -285,7 +289,7 @@
 							</label>
 						{/each}
 					</div>
-				{:else if kairos === 'ok'}
+				{:else if kairos === 'ok' && !kairosExempt}
 					<p class="muted">No Kairos time this round yet. Is Kairos running?</p>
 				{/if}
 			</fieldset>

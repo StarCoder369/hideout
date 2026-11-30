@@ -12,6 +12,7 @@
 		if (!type || id === null) return null;
 		if (type === 'ship') return `/review/ships/${id}`;
 		if (type === 'user') return `/admin/users/${id}`;
+		if (type === 'project') return `/admin/projects/${id}`;
 		if (type === 'item') return `/admin/shop?edit=${id}`;
 		if (type === 'order') return `/admin/orders?status=all`;
 		if (type === 'round') return `/admin?preview=${id}#preview`;
