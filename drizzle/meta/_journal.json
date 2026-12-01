@@ -64,6 +64,20 @@
       "when": 1796056253887,
       "tag": "0008_item_value",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796090076146,
+      "tag": "0009_global_targets",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796092663521,
+      "tag": "0010_global_targets_repo",
+      "breakpoints": true
     }
   ]
 }

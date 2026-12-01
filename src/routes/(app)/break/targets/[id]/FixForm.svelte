@@ -4,8 +4,9 @@
 	let {
 		assignmentId,
 		repoUrl,
-		fixPoints
-	}: { assignmentId: number; repoUrl: string; fixPoints: number[] } = $props();
+		fixPoints,
+		global = false
+	}: { assignmentId: number; repoUrl: string; fixPoints: number[]; global?: boolean } = $props();
 
 	const levels = [
 		{ value: 'minor', label: 'Minor' },
@@ -33,7 +34,9 @@
 		</div>
 	</fieldset>
 	<div class="field">
-		<label for="note">Note for the builder <span class="hint">Optional</span></label>
+		<label for="note">
+			Note for the {global ? 'reviewer' : 'builder'} <span class="hint">Optional</span>
+		</label>
 		<textarea id="note" name="note" rows="2"></textarea>
 	</div>
 	<button class="btn">Send fix</button>

@@ -19,6 +19,7 @@ export type Step = {
 		| 'review'
 		| 'approved'
 		| 'break'
+		| 'globals'
 		| 'no-targets'
 		| 'counting'
 		| 'none';
@@ -103,6 +104,13 @@ export function nextSteps(s: StepInput): Step[] {
 					title: `You have ${plural(s.targets, 'target', 'targets')}. Send a fix.`,
 					help: 'Find something broken in one of these projects and open a pull request that fixes it. Then deploy your fork and ship your fixes :)',
 					action: { label: 'Send a fix', href: '/break' }
+				});
+			else if (s.phase === 'break')
+				steps.push({
+					key: 'globals',
+					title: 'Break into a global target',
+					help: "You didn't ship a project this round, but anyone can break into a Hack Club repo or a popular open source one.",
+					action: { label: 'See global targets', href: '/break' }
 				});
 			else
 				steps.push({

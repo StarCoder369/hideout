@@ -7,6 +7,7 @@ export type ScoreConfig = {
 	tierStake: [number, number, number];
 	capMultiplier: number;
 	unbreakableMultiplier: number;
+	globalMultiplier: number;
 };
 
 export type ScoreShip = {
@@ -18,7 +19,8 @@ export type ScoreShip = {
 };
 
 export type ScoreBug = {
-	shipId: number;
+	shipId: number | null;
+	global: boolean;
 	raccoonId: number;
 	severity: Sev;
 	status: string;
@@ -33,6 +35,10 @@ export function counts(bug: Pick<ScoreBug, 'status' | 'checkResult'>) {
 
 export type Points = { raccoon: number; builder: number };
 
+export function globalPoints(cfg: Pick<ScoreConfig, 'fixPoints' | 'globalMultiplier'>) {
+	return cfg.fixPoints.map((p) => Math.round(p * cfg.globalMultiplier * 100) / 100);
+}
+
 export function scoreRound(cfg: ScoreConfig, ships: ScoreShip[], bugs: ScoreBug[]) {
 	const points = new Map<number, Points>();
 	const add = (userId: number, key: keyof Points, n: number) => {
@@ -42,8 +48,11 @@ export function scoreRound(cfg: ScoreConfig, ships: ScoreShip[], bugs: ScoreBug[
 	};
 
 	for (const bug of bugs) {
-		if (bug.status === 'merged' && bug.checkResult !== 'rejected')
+		if (bug.global) {
+			if (counts(bug)) add(bug.raccoonId, 'raccoon', globalPoints(cfg)[IDX[bug.severity]]);
+		} else if (bug.status === 'merged' && bug.checkResult !== 'rejected') {
 			add(bug.raccoonId, 'raccoon', cfg.fixPoints[IDX[bug.severity]]);
+		}
 	}
 
 	for (const ship of ships) {

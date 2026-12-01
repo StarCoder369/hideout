@@ -1,4 +1,4 @@
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
 import { now } from '../clock.js';
 import { logAudit } from '../audit.js';
@@ -22,12 +22,16 @@ export type FixShipInput = {
 
 export async function shipFixes(user: SessionUser, assignmentId: number, input: FixShipInput) {
 	const [row] = await db
-		.select({ a: schema.assignments, ship: schema.ships })
+		.select({
+			a: schema.assignments,
+			repoUrl: sql<string>`coalesce(${schema.ships.repoUrl}, ${schema.globalTargets.repoUrl})`
+		})
 		.from(schema.assignments)
-		.innerJoin(schema.ships, eq(schema.ships.id, schema.assignments.shipId))
+		.leftJoin(schema.ships, eq(schema.ships.id, schema.assignments.shipId))
+		.leftJoin(schema.globalTargets, eq(schema.globalTargets.id, schema.assignments.globalId))
 		.where(eq(schema.assignments.id, assignmentId));
 	if (!row || row.a.raccoonId !== user.id) throw new GameError('That is not one of your targets.');
-	const { a, ship } = row;
+	const { a, repoUrl } = row;
 	const round = (await roundById(a.roundId))?.round;
 	if (!round || round.status !== 'open' || !['break', 'scoring'].includes(round.phase))
 		throw new GameError('You can ship your fixes during break week and the wrap-up after it.');
@@ -85,14 +89,14 @@ export async function shipFixes(user: SessionUser, assignmentId: number, input: 
 	if (taken.some((t) => t.id !== a.id))
 		throw new GameError('That Hackatime project is already used for another target.');
 
-	const upstream = github.parseRepo(ship.repoUrl);
+	const upstream = github.parseRepo(repoUrl);
 	const info = upstream ? await callService('GitHub', () => github.forkOf(fork, upstream)) : null;
 	if (!info) throw new GameError("We couldn't find that fork on GitHub. Is it public?");
 	if (info.owner !== login)
 		throw new GameError(`The fork has to be on your linked GitHub account, @${user.githubLogin}.`);
 	if (!info.isFork)
 		throw new GameError(
-			`That repo isn't a fork of ${ship.repoUrl.replace('https://github.com/', '')}. Fork it on GitHub and push your fixes there.`
+			`That repo isn't a fork of ${repoUrl.replace('https://github.com/', '')}. Fork it on GitHub and push your fixes there.`
 		);
 
 	const claimed = await callService('Hackatime', () =>

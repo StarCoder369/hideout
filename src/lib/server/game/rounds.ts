@@ -162,6 +162,7 @@ export async function previewRound(roundId: number) {
 		})),
 		bugs.map((b): ScoreBug => ({
 			shipId: b.shipId,
+			global: b.globalId !== null,
 			raccoonId: b.raccoonId,
 			severity: b.severity,
 			status: b.status,
@@ -184,6 +185,7 @@ export async function previewRound(roundId: number) {
 	const blockers = {
 		pendingShips: ships.filter((s) => s.status === 'pending').length,
 		openDisputes: bugs.filter((b) => b.status === 'disputed').length,
+		globalFixes: bugs.filter((b) => b.globalId !== null && b.status === 'waiting').length,
 		pendingHours: (
 			await db
 				.select({ id: schema.assignments.id })
@@ -200,7 +202,9 @@ export async function previewRound(roundId: number) {
 				s.status === 'approved' && !s.verdict && !bugs.some((b) => b.shipId === s.id && counts(b))
 		).length,
 		uncheckedFixes: bugs.filter((b) => b.needsCheck && !b.checkResult && counts(b)).length,
-		unmergedFixes: bugs.filter((b) => b.status === 'accepted' && !b.unmergedReviewed).length
+		unmergedFixes: bugs.filter(
+			(b) => b.globalId === null && b.status === 'accepted' && !b.unmergedReviewed
+		).length
 	};
 
 	return { ...r, pool, points, ...result, blockers };
@@ -214,6 +218,7 @@ export async function closeRound(admin: SessionUser, roundId: number) {
 	const words: Record<string, string> = {
 		pendingShips: 'ships waiting for review',
 		openDisputes: 'disputes',
+		globalFixes: 'global fixes to review',
 		pendingHours: 'break-hour claims',
 		missingVerdicts: 'unbreakable verdicts',
 		uncheckedFixes: 'spot checks',

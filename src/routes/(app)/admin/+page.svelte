@@ -30,6 +30,7 @@
 	const blockerInfo: Record<string, { label: string; href: string }> = {
 		pendingShips: { label: 'ships waiting for review', href: '/review/ships' },
 		openDisputes: { label: 'open disputes', href: '/review/disputes' },
+		globalFixes: { label: 'global fixes to review', href: '/review/globals' },
 		pendingHours: { label: 'break hours waiting', href: '/review/hours' },
 		missingVerdicts: { label: 'missing verdicts', href: '/review/verdicts' },
 		uncheckedFixes: { label: 'spot checks left', href: '/review/checks' },
@@ -56,7 +57,9 @@
 		[
 			'shipMinHours',
 			'Minimum hours for each ship in a round, lowest first. Its length is the most ships a round.'
-		]
+		],
+		['globalMultiplier', 'Global target fixes pay fixPoints times this. 0.8 means 4, 12, 32.'],
+		['globalMinStars', 'Stars a repo outside the Hack Club org needs to be a global target.']
 	];
 
 	const blockers = $derived(

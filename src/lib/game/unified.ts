@@ -146,7 +146,7 @@ export type UnifiedFixInput = {
 		reviewNote: string | null;
 		reviewedAt: Date | null;
 	};
-	target: { shipId: number; name: string; repoUrl: string; commitSha: string };
+	target: { shipId: number | null; name: string; repoUrl: string; commitSha: string | null };
 	prs: { url: string; title: string; status: string }[];
 	user: UnifiedInput['user'];
 	season: { name: string };
@@ -184,7 +184,7 @@ export function fixJustification({
 			`Claimed ${fix.claimedHours}h, approved ${fix.approvedHours}h.`,
 			`Reviewed by ${reviewer?.name ?? 'unknown'}${fix.reviewedAt ? ` on ${day(fix.reviewedAt)}` : ''}.`,
 			...(fix.reviewNote ? [`Note: ${fix.reviewNote}`] : []),
-			`Target review page: ${appUrl}/review/ships/${target.shipId}`
+			...(target.shipId ? [`Target review page: ${appUrl}/review/ships/${target.shipId}`] : [])
 		]
 	];
 	if (fix.approvedHours < fix.claimedHours)
@@ -196,12 +196,16 @@ export function fixJustification({
 	sections.push([
 		'[FIXES]',
 		`${season.name}, round ${round.number}, break week.`,
-		`Target: ${target.name}, frozen at ${target.repoUrl}/tree/${target.commitSha}`,
+		target.commitSha
+			? `Target: ${target.name}, frozen at ${target.repoUrl}/tree/${target.commitSha}`
+			: `Target: ${target.name}, an open source project at ${target.repoUrl}`,
 		`Fork with the fixes: ${fix.forkUrl}`,
 		`Live demo of the fork: ${fix.demoUrl}`,
 		'Fix PRs to the target repo:',
 		...prs.map((p) => `- ${p.url} (${p.status})`),
-		"These hours are the raccoon's own time on the fork. The target's build hours are on the builder's own row, so nothing is counted twice."
+		target.shipId
+			? "These hours are the raccoon's own time on the fork. The target's build hours are on the builder's own row, so nothing is counted twice."
+			: "These hours are the raccoon's own time on the fork. The target isn't a Hideout ship, so it has no build hours here."
 	]);
 	return sections.map((s) => s.join('\n')).join('\n\n');
 }

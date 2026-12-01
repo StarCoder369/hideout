@@ -11,6 +11,7 @@ import {
 	serial,
 	uniqueIndex,
 	index,
+	check,
 	type AnyPgColumn
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
@@ -95,6 +96,8 @@ export type SeasonConfig = {
 	unbreakableMultiplier: number;
 	checkRates: [number, number, number];
 	shipMinHours: number[];
+	globalMultiplier: number;
+	globalMinStars: number;
 };
 
 export const DEFAULT_SEASON_CONFIG: SeasonConfig = {
@@ -111,7 +114,9 @@ export const DEFAULT_SEASON_CONFIG: SeasonConfig = {
 	maxPairPrsPerRound: 3,
 	unbreakableMultiplier: 1.5,
 	checkRates: [0.1, 0.3, 1],
-	shipMinHours: [5, 8, 15]
+	shipMinHours: [5, 8, 15],
+	globalMultiplier: 0.8,
+	globalMinStars: 300
 };
 
 export const seasons = pgTable('seasons', {
@@ -218,6 +223,20 @@ export const ships = pgTable(
 	]
 );
 
+export const globalTargets = pgTable(
+	'global_targets',
+	{
+		id: serial('id').primaryKey(),
+		name: text('name').notNull(),
+		description: text('description').notNull().default(''),
+		repoUrl: text('repo_url').notNull(),
+		demoUrl: text('demo_url'),
+		active: boolean('active').notNull().default(true),
+		createdAt: created()
+	},
+	(t) => [uniqueIndex('global_targets_repo').on(sql`lower(${t.repoUrl})`)]
+);
+
 export const assignmentStatus = pgEnum('assignment_status', ['active', 'void']);
 export const hoursStatus = pgEnum('hours_status', ['none', 'pending', 'approved', 'rejected']);
 
@@ -231,9 +250,8 @@ export const assignments = pgTable(
 		raccoonId: integer('raccoon_id')
 			.notNull()
 			.references(() => users.id),
-		shipId: integer('ship_id')
-			.notNull()
-			.references(() => ships.id),
+		shipId: integer('ship_id').references(() => ships.id),
+		globalId: integer('global_id').references(() => globalTargets.id),
 		status: assignmentStatus('status').notNull().default('active'),
 		forkUrl: text('fork_url'),
 		forkDemoUrl: text('fork_demo_url'),
@@ -249,7 +267,13 @@ export const assignments = pgTable(
 		hoursReviewedAt: ts('hours_reviewed_at'),
 		createdAt: created()
 	},
-	(t) => [uniqueIndex('assignments_unique').on(t.roundId, t.raccoonId, t.shipId)]
+	(t) => [
+		uniqueIndex('assignments_unique').on(t.roundId, t.raccoonId, t.shipId),
+		uniqueIndex('assignments_global')
+			.on(t.roundId, t.raccoonId, t.globalId)
+			.where(sql`global_id is not null`),
+		check('assignments_one_target', sql`num_nonnulls(ship_id, global_id) = 1`)
+	]
 );
 
 export const severity = pgEnum('severity', ['minor', 'major', 'critical']);
@@ -270,9 +294,8 @@ export const bugs = pgTable(
 		roundId: integer('round_id')
 			.notNull()
 			.references(() => rounds.id),
-		shipId: integer('ship_id')
-			.notNull()
-			.references(() => ships.id),
+		shipId: integer('ship_id').references(() => ships.id),
+		globalId: integer('global_id').references(() => globalTargets.id),
 		assignmentId: integer('assignment_id')
 			.notNull()
 			.references(() => assignments.id),
@@ -304,7 +327,11 @@ export const bugs = pgTable(
 		riskyFiles: jsonb('risky_files').$type<string[]>(),
 		createdAt: created()
 	},
-	(t) => [index('bugs_ship').on(t.shipId), index('bugs_raccoon').on(t.raccoonId)]
+	(t) => [
+		index('bugs_ship').on(t.shipId),
+		index('bugs_global').on(t.globalId),
+		index('bugs_raccoon').on(t.raccoonId)
+	]
 );
 
 export const ledgerReason = pgEnum('ledger_reason', [

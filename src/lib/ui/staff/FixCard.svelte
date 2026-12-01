@@ -15,11 +15,12 @@
 	}: {
 		row: {
 			bug: { prUrl: string; prTitle: string };
-			ship: { id: number; tier: number | null };
-			project: { name: string };
+			ship?: { id: number; tier: number | null };
+			project?: { name: string };
+			global?: { name: string; repoUrl: string };
 			round: { number: number };
 			raccoon: Person;
-			builder: Person;
+			builder?: Person;
 		};
 		me: number;
 		tags?: Snippet;
@@ -28,7 +29,7 @@
 		decide: Snippet;
 	} = $props();
 
-	const party = $derived(row.raccoon.id === me || row.builder.id === me);
+	const party = $derived(row.raccoon.id === me || row.builder?.id === me);
 </script>
 
 <article class="card">
@@ -42,15 +43,22 @@
 	<dl class="facts">
 		<dt>Project</dt>
 		<dd>
-			<a href="/review/ships/{row.ship.id}">{row.project.name}</a>
-			<span class="muted small">
-				round {row.round.number}{row.ship.tier ? ` · tier ${row.ship.tier}` : ''}
-			</span>
+			{#if row.ship && row.project}
+				<a href="/review/ships/{row.ship.id}">{row.project.name}</a>
+				<span class="muted small">
+					round {row.round.number}{row.ship.tier ? ` · tier ${row.ship.tier}` : ''}
+				</span>
+			{:else if row.global}
+				<a href={row.global.repoUrl} target="_blank" rel="noreferrer">{row.global.name}</a>
+				<span class="muted small">round {row.round.number} · global target</span>
+			{/if}
 		</dd>
 		<dt>Raccoon</dt>
 		<dd><Who name={row.raccoon.name} github={row.raccoon.githubLogin} /></dd>
-		<dt>Builder</dt>
-		<dd><Who name={row.builder.name} github={row.builder.githubLogin} /></dd>
+		{#if row.builder}
+			<dt>Builder</dt>
+			<dd><Who name={row.builder.name} github={row.builder.githubLogin} /></dd>
+		{/if}
 		{@render facts?.()}
 	</dl>
 	{@render children?.()}

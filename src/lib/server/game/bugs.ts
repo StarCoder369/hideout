@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db, isUniqueViolation, schema, type Tx } from '../db/index.js';
 import { now } from '../clock.js';
 import { logAudit } from '../audit.js';
@@ -16,7 +16,7 @@ async function loadBug(tx: Tx, id: number) {
 	const [row] = await tx
 		.select({ bug: schema.bugs, ship: schema.ships })
 		.from(schema.bugs)
-		.innerJoin(schema.ships, eq(schema.ships.id, schema.bugs.shipId))
+		.leftJoin(schema.ships, eq(schema.ships.id, schema.bugs.shipId))
 		.where(eq(schema.bugs.id, id))
 		.for('update', { of: schema.bugs });
 	if (!row) throw new GameError('That fix was not found.');
@@ -34,19 +34,28 @@ export async function submitFix(
 	if (!SEVERITIES.includes(input.severity)) throw new GameError('Pick a severity.');
 
 	const [assignment] = await db
-		.select({ a: schema.assignments, ship: schema.ships })
+		.select({ a: schema.assignments, ship: schema.ships, global: schema.globalTargets })
 		.from(schema.assignments)
-		.innerJoin(schema.ships, eq(schema.ships.id, schema.assignments.shipId))
+		.leftJoin(schema.ships, eq(schema.ships.id, schema.assignments.shipId))
+		.leftJoin(schema.globalTargets, eq(schema.globalTargets.id, schema.assignments.globalId))
 		.where(eq(schema.assignments.id, input.assignmentId));
 	if (!assignment || assignment.a.raccoonId !== user.id || assignment.a.roundId !== round.id)
 		throw new GameError('That is not one of your targets.');
 	if (assignment.a.status !== 'active') throw new GameError('This target is no longer in play.');
+	const { ship, global } = assignment;
+	const repoUrl = ship?.repoUrl ?? global?.repoUrl;
+	if (!repoUrl) throw new GameError('That is not one of your targets.');
 
 	const pr = github.parsePr(input.prUrl);
 	if (!pr)
 		throw new GameError('Paste a pull request link like https://github.com/owner/repo/pull/12');
-	const target = github.parseRepo(assignment.ship.repoUrl)!;
-	if (pr.repo.full !== target.full) throw new GameError(`The PR has to be on ${target.full}.`);
+	const target = github.parseRepo(repoUrl)!;
+	if (pr.repo.full !== target.full) {
+		if (!global) throw new GameError(`The PR has to be on ${target.full}.`);
+		const fork = await github.forkOf(pr.repo, target);
+		if (!fork?.isFork || fork.owner !== user.githubLogin.toLowerCase())
+			throw new GameError(`The PR has to be on ${target.full} or on your own fork of it.`);
+	}
 
 	const [{ count }] = await db
 		.select({ count: sql<number>`count(*)::int` })
@@ -75,14 +84,15 @@ export async function submitFix(
 			`That PR was opened by @${info.author}, not your linked account @${user.githubLogin}.`
 		);
 	if (info.state === 'closed' && !info.merged) throw new GameError('That PR is closed.');
-	if (info.createdAt && round.assignedAt && info.createdAt.getTime() < round.assignedAt.getTime())
+	const opensAt = round.assignedAt ?? round.breakStartsAt;
+	if (info.createdAt && info.createdAt.getTime() < opensAt.getTime())
 		throw new GameError('That PR was opened before break week. Only new PRs count.');
 	const files = await github.prFiles(pr.repo, pr.number);
 	if (github.onlyTrivialFiles(files))
 		throw new GameError('PRs that only change docs or text files do not count as fixes.');
 	const risky = github.riskyFiles(files);
 	const sevIndex = SEVERITIES.indexOf(input.severity);
-	const needsCheck = Math.random() < config.checkRates[sevIndex];
+	const needsCheck = !global && Math.random() < config.checkRates[sevIndex];
 
 	const respondBy = new Date(now().getTime() + config.responseHours * 36e5);
 	try {
@@ -91,7 +101,8 @@ export async function submitFix(
 				.insert(schema.bugs)
 				.values({
 					roundId: round.id,
-					shipId: assignment.ship.id,
+					shipId: ship?.id ?? null,
+					globalId: global?.id ?? null,
 					assignmentId: assignment.a.id,
 					raccoonId: user.id,
 					prUrl: info.url,
@@ -104,26 +115,27 @@ export async function submitFix(
 					createdAt: now(),
 					needsCheck,
 					riskyFiles: risky.length ? risky : null,
-					...(info.merged
+					...(info.merged && ship
 						? { status: 'merged' as const, mergedAt: info.mergedAt ?? now(), mergedBy: 'builder' }
 						: {})
 				})
 				.returning();
-			await notify(
-				assignment.ship.userId,
-				{
-					kind: 'bug.new',
-					title: 'A raccoon got into your project',
-					body:
-						`A ${input.severity} fix PR was sent: "${bug.prTitle}". You have ${config.responseHours}h to accept or dispute it.` +
-						(risky.length
-							? ` Careful: it changes ${risky.slice(0, 3).join(', ')}. Read those changes before merging.`
-							: ''),
-					link: `/break/fix/${bug.id}`,
-					dedupeKey: `bug.new.${bug.id}`
-				},
-				tx
-			);
+			if (ship)
+				await notify(
+					ship.userId,
+					{
+						kind: 'bug.new',
+						title: 'A raccoon got into your project',
+						body:
+							`A ${input.severity} fix PR was sent: "${bug.prTitle}". You have ${config.responseHours}h to accept or dispute it.` +
+							(risky.length
+								? ` Careful: it changes ${risky.slice(0, 3).join(', ')}. Read those changes before merging.`
+								: ''),
+						link: `/break/fix/${bug.id}`,
+						dedupeKey: `bug.new.${bug.id}`
+					},
+					tx
+				);
 			await logAudit(
 				user.id,
 				'bug.submitted',
@@ -160,7 +172,7 @@ export async function respond(
 ) {
 	await db.transaction(async (tx) => {
 		const { bug, ship } = await loadBug(tx, bugId);
-		if (ship.userId !== user.id) throw new GameError('This fix is not on your project.');
+		if (!ship || ship.userId !== user.id) throw new GameError('This fix is not on your project.');
 		if (bug.status !== 'waiting') throw new GameError('You already answered this one.');
 		if (bug.respondBy.getTime() < now().getTime())
 			throw new GameError('The answer window closed, so it was accepted.');
@@ -215,7 +227,7 @@ export async function resolveDispute(
 ) {
 	await db.transaction(async (tx) => {
 		const { bug, ship } = await loadBug(tx, bugId);
-		if (bug.status !== 'disputed') throw new GameError('This fix is not in dispute.');
+		if (bug.status !== 'disputed' || !ship) throw new GameError('This fix is not in dispute.');
 		if (reviewer.id === bug.raccoonId || reviewer.id === ship.userId)
 			throw new GameError("You're part of this one, let someone else decide.");
 		if (!input.note.trim()) throw new GameError('Write a short reason, both sides will see it.');
@@ -251,7 +263,7 @@ export async function markMerged(
 ) {
 	await db.transaction(async (tx) => {
 		const { bug, ship } = await loadBug(tx, bugId);
-		if (bug.status === 'merged') return;
+		if (bug.status === 'merged' || !ship) return;
 		if (by === 'reviewer' && bug.status !== 'accepted')
 			throw new GameError('Only accepted fixes can be approved as merged.');
 		if (!['waiting', 'accepted'].includes(bug.status)) return;
@@ -281,7 +293,7 @@ export async function checkFix(
 ) {
 	await db.transaction(async (tx) => {
 		const { bug, ship } = await loadBug(tx, bugId);
-		if (reviewer.id === bug.raccoonId || reviewer.id === ship.userId)
+		if (reviewer.id === bug.raccoonId || reviewer.id === ship?.userId)
 			throw new GameError("You're part of this one, let someone else check it.");
 		if (input.result !== 'confirmed' && !input.note.trim())
 			throw new GameError('Write a short reason, both sides will see it.');
@@ -353,11 +365,64 @@ export async function reviewUnmerged(
 	);
 }
 
+export async function reviewGlobalFix(
+	reviewer: SessionUser,
+	bugId: number,
+	input: { outcome: 'accepted' | 'invalid' | 'duplicate'; severity?: Severity; note: string }
+) {
+	await db.transaction(async (tx) => {
+		const { bug } = await loadBug(tx, bugId);
+		if (bug.globalId === null || bug.status !== 'waiting')
+			throw new GameError('This fix is not waiting for review.');
+		if (reviewer.id === bug.raccoonId)
+			throw new GameError("You're part of this one, let someone else decide.");
+		if (input.outcome !== 'accepted' && !input.note.trim())
+			throw new GameError('Write a short reason, the raccoon sees it.');
+		const severity =
+			input.severity && SEVERITIES.includes(input.severity) ? input.severity : bug.severity;
+		await tx
+			.update(schema.bugs)
+			.set({
+				status: input.outcome,
+				severity,
+				resolvedBy: reviewer.id,
+				resolutionNote: input.note.trim() || null,
+				resolvedAt: now()
+			})
+			.where(eq(schema.bugs.id, bugId));
+		await notify(
+			bug.raccoonId,
+			{
+				kind: `bug.global.${input.outcome}`,
+				title:
+					input.outcome === 'accepted'
+						? 'Your fix was accepted'
+						: input.outcome === 'duplicate'
+							? 'Your fix was a duplicate'
+							: "Your fix didn't count",
+				body:
+					input.outcome === 'accepted'
+						? `"${bug.prTitle}" counts as ${severity}.${input.note.trim() ? ` ${input.note.trim()}` : ''}`
+						: input.note.trim(),
+				link: `/break/targets/${bug.assignmentId}`
+			},
+			tx
+		);
+		await logAudit(reviewer.id, 'bug.global_reviewed', { type: 'bug', id: bugId }, input, tx);
+	});
+}
+
 export async function autoAcceptExpired() {
 	const expired = await db
 		.update(schema.bugs)
 		.set({ status: 'accepted', autoAccepted: true, resolvedAt: now() })
-		.where(and(eq(schema.bugs.status, 'waiting'), lt(schema.bugs.respondBy, now())))
+		.where(
+			and(
+				eq(schema.bugs.status, 'waiting'),
+				isNull(schema.bugs.globalId),
+				lt(schema.bugs.respondBy, now())
+			)
+		)
 		.returning();
 	for (const bug of expired) {
 		await notify(bug.raccoonId, {
@@ -377,7 +442,11 @@ export async function syncMerges() {
 		.from(schema.bugs)
 		.innerJoin(schema.rounds, eq(schema.rounds.id, schema.bugs.roundId))
 		.where(
-			and(inArray(schema.bugs.status, ['waiting', 'accepted']), eq(schema.rounds.status, 'open'))
+			and(
+				inArray(schema.bugs.status, ['waiting', 'accepted']),
+				isNull(schema.bugs.globalId),
+				eq(schema.rounds.status, 'open')
+			)
 		);
 	let merged = 0;
 	for (const { bug } of open) {

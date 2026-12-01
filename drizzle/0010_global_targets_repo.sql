@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "global_targets_repo" ON "global_targets" USING btree (lower("repo_url"));

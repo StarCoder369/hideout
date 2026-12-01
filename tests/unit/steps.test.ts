@@ -42,7 +42,8 @@ describe('next steps', () => {
 	it('sends raccoons to their targets in break week', () => {
 		const [step] = nextSteps({ ...ready, phase: 'break', targets: 3 });
 		expect(step.title).toBe('You have 3 targets. Send a fix.');
-		expect(keys({ phase: 'break', targets: 0 })).toEqual(['no-targets']);
+		expect(keys({ phase: 'break', targets: 0 })).toEqual(['globals']);
+		expect(keys({ phase: 'scoring', targets: 0 })).toEqual(['no-targets']);
 	});
 
 	it('keeps asking for changes in break week and wrap-up, ahead of the targets', () => {

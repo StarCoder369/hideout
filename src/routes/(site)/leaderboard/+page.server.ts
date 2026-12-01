@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { db, schema } from '#lib/server/db/index.js';
 import { gameState } from '#lib/server/game/season.js';
 import { previewRound } from '#lib/server/game/rounds.js';
@@ -37,7 +37,12 @@ export const load: PageServerLoad = async () => {
 		? await db
 				.select({ raccoonId: schema.bugs.raccoonId, roundId: schema.bugs.roundId })
 				.from(schema.bugs)
-				.where(eq(schema.bugs.status, 'merged'))
+				.where(
+					or(
+						eq(schema.bugs.status, 'merged'),
+						and(eq(schema.bugs.status, 'accepted'), isNotNull(schema.bugs.globalId))
+					)
+				)
 		: [];
 	for (const m of merged)
 		if (roundIds.includes(m.roundId) && totals.has(m.raccoonId)) totals.get(m.raccoonId)!.fixes++;

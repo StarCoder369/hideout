@@ -73,6 +73,15 @@ export const rules = {
 			]
 		},
 		{
+			title: 'Global targets',
+			items: [
+				"Any repo in the Hack Club GitHub org that isn't archived, and any repo with 300+ stars, can be a global target. Anyone can break into them during Break week, even if you didn't ship this round.",
+				"You can't pick your own repo.",
+				'You can open the PR on the project itself or on your own fork of it.',
+				'Everything else works like your other targets: up to 3 fixes each, only PRs opened during Break week, and a deployed fork to get your hours.'
+			]
+		},
+		{
 			title: 'Severity',
 			items: [
 				'Minor: Broken mobile layout, dead links, or a typo in a key flow.',
@@ -100,6 +109,7 @@ export const rules = {
 			title: 'Points',
 			items: [
 				'If your fix gets merged, you earn 5 (minor), 15 (major), or 40 (critical) points.',
+				'Fixes on global targets earn 4 (minor), 12 (major), or 32 (critical) points once a reviewer accepts them.',
 				'Your own project starts with 0 (Tier 1), 20 (Tier 2), or 40 (Tier 3) points.',
 				'Every bug found in your project takes off 2, 6, or 16 points, depending on its severity. Merge the fix yourself and you only lose half the points :)',
 				"The Unbreakable bonus: if nobody finds a bug and a reviewer agrees that your project is high-quality, your project's points get multiplied by 1.5x."
@@ -108,7 +118,7 @@ export const rules = {
 		{
 			title: 'Final rules...',
 			items: [
-				"Only break into the projects you were assigned, and only by sending fixes. Don't attack anyone's servers, spam them, etc...",
+				"Only break into the projects you were assigned and the global targets, and only by sending fixes. Don't attack anyone's servers, spam them, etc...",
 				"We're allowing AI-made projects as long as they're tracked with Kairos (kairos.hackclub.com). Just keep in mind low-effort submissions will still get rejected.",
 				"Don't sneak anything malicious into a PR and don't try to harm anyone.",
 				'Planting bugs for friends, using alt accounts, faking hours or gaming Hackatime will get you banned.'

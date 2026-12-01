@@ -8,6 +8,7 @@
 		unmerged: number;
 		hours: number;
 		verdicts: number;
+		globals: number;
 		orders: number;
 		unified: number;
 	};
@@ -19,6 +20,7 @@
 		{ href: '/review', label: 'Overview', exact: true },
 		{ href: '/review/ships', label: 'Ships', n: counts.ships },
 		{ href: '/review/disputes', label: 'Disputes', n: counts.disputes },
+		{ href: '/review/globals', label: 'Global fixes', n: counts.globals },
 		{ href: '/review/checks', label: 'Spot checks', n: counts.checks },
 		{ href: '/review/unmerged', label: 'Unmerged', n: counts.unmerged },
 		{ href: '/review/hours', label: 'Break hours', n: counts.hours },
@@ -31,6 +33,7 @@
 		{ href: '/admin/orders', label: 'Orders', n: counts.orders },
 		{ href: '/admin/users', label: 'Users' },
 		{ href: '/admin/projects', label: 'Projects' },
+		{ href: '/admin/globals', label: 'Globals' },
 		{ href: '/admin/audit', label: 'Audit log' },
 		{ href: '/admin/unified', label: 'Airtable', n: counts.unified, alarm: true }
 	]);

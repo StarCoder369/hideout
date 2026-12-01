@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Flash from '#lib/ui/Flash.svelte';
-	import { bugStamp, sevTone } from '#lib/game/labels.js';
+	import { bugStamp, globalBugStamp, sevTone } from '#lib/game/labels.js';
 	import FixForm from './FixForm.svelte';
 	import ShipFixes from './ShipFixes.svelte';
 	import type { PageProps } from './$types';
@@ -9,13 +9,15 @@
 	let { data, form }: PageProps = $props();
 
 	const t = $derived(data.t);
+	const target = $derived(t.target);
+	const stamp = $derived(target.global ? globalBugStamp : bugStamp);
 	const canFix = $derived(data.phase === 'break' && t.a.status === 'active');
 	const canLog = $derived(
 		['break', 'scoring'].includes(data.phase) || t.a.hoursStatus === 'approved'
 	);
 </script>
 
-<svelte:head><title>{t.project.name} · Hideout</title></svelte:head>
+<svelte:head><title>{target.name} · Hideout</title></svelte:head>
 
 <a class="back" href="/break">All targets</a>
 
@@ -24,34 +26,36 @@
 <article class="card sheet">
 	<header class="hero">
 		<span class="cover">
-			{#if t.ship.screenshots[0]}<img
-					src={t.ship.screenshots[0]}
-					alt="Screenshot of {t.project.name}"
-				/>{/if}
+			{#if target.screenshot}<img src={target.screenshot} alt="Screenshot of {target.name}" />{/if}
 		</span>
 		<div class="body">
-			<h1>{t.project.name}</h1>
+			<h1>{target.name}</h1>
 			<p class="meta">
-				by {t.owner.name}{t.ship.tier ? ` · tier ${t.ship.tier}` : ''}
+				{target.global ? 'Global target' : `by ${target.owner}`}{target.tier
+					? ` · tier ${target.tier}`
+					: ''}
 				{#if t.a.status === 'void'}· <span class="chip bad">Closed</span>{/if}
 			</p>
-			<p class="desc">{t.project.description}</p>
-			{#if t.ship.status === 'rejected'}
+			<p class="desc">{target.description}</p>
+			{#if target.global}
+				<p class="note">Open your PR on the project or on your fork.</p>
+			{/if}
+			{#if target.rejected}
 				<p class="note">
 					This project got rejected, so we recommend you stop working on it. Fixes you already sent
 					still count for your hours.
 				</p>
 			{/if}
-			{#if t.ship.runSteps}
+			{#if target.runSteps}
 				<details>
 					<summary>How to run it</summary>
-					<pre>{t.ship.runSteps}</pre>
+					<pre>{target.runSteps}</pre>
 				</details>
 			{/if}
 			<p class="actions">
-				{#if t.ship.demoUrl}<a class="btn small ghost" href={t.ship.demoUrl}>Demo</a>{/if}
-				<a class="btn small ghost" href={t.ship.repoUrl}>Repository</a>
-				<a class="btn small ghost" href="{t.ship.repoUrl}/tree/{t.ship.commitSha}#readme">README</a>
+				{#if target.demoUrl}<a class="btn small ghost" href={target.demoUrl}>Demo</a>{/if}
+				<a class="btn small ghost" href={target.repoUrl}>Repository</a>
+				<a class="btn small ghost" href={target.readmeUrl}>README</a>
 			</p>
 		</div>
 	</header>
@@ -70,7 +74,7 @@
 						</a>
 						<span class="row">
 							<span class="chip {sevTone[f.severity]}">{f.severity}</span>
-							<span class="chip {bugStamp[f.status].tone}">{bugStamp[f.status].text}</span>
+							<span class="chip {stamp[f.status].tone}">{stamp[f.status].text}</span>
 							{#if ['waiting', 'accepted', 'disputed'].includes(f.status)}
 								<form method="POST" action="?/withdraw" use:enhance>
 									<input type="hidden" name="bugId" value={f.id} />
@@ -89,7 +93,12 @@
 			{#if canFix}
 				<section>
 					<h2>Send a fix</h2>
-					<FixForm assignmentId={t.a.id} repoUrl={t.ship.repoUrl} fixPoints={data.fixPoints} />
+					<FixForm
+						assignmentId={t.a.id}
+						repoUrl={target.repoUrl}
+						fixPoints={target.global ? data.globalPoints : data.fixPoints}
+						global={target.global}
+					/>
 				</section>
 			{/if}
 			{#if canLog}

@@ -195,6 +195,24 @@ describe('unified fields for shipped fixes', () => {
 		expect(d).toContain('- https://github.com/noahdev/pocket-forge/pull/5');
 	});
 
+	it('describes a global target without a ship page or frozen commit', () => {
+		const text = fixJustification(
+			fixInput({
+				target: {
+					shipId: null,
+					name: 'Hideout',
+					repoUrl: 'https://github.com/hackclub/hideout',
+					commitSha: null
+				}
+			})
+		);
+		expect(text).toContain(
+			'Target: Hideout, an open source project at https://github.com/hackclub/hideout'
+		);
+		expect(text).not.toContain('/review/ships/');
+		expect(text).not.toContain('frozen at');
+	});
+
 	it('justifies the hours like a build ship', () => {
 		const text = fixJustification(fixInput());
 		expect(text).toContain('Hackatime user ID: ht-maya');

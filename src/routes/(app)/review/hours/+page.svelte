@@ -36,12 +36,17 @@
 				<dl class="facts">
 					<dt>Target</dt>
 					<dd>
-						<a href="/review/ships/{c.ship.id}">{c.project.name}</a>
-						<span class="muted small">
-							by {c.owner.name} · round {c.round.number}{c.ship.tier
-								? ` · tier ${c.ship.tier}`
-								: ''}
-						</span>
+						{#if c.ship && c.project}
+							<a href="/review/ships/{c.ship.id}">{c.project.name}</a>
+							<span class="muted small">
+								by {c.owner?.name} · round {c.round.number}{c.ship.tier
+									? ` · tier ${c.ship.tier}`
+									: ''}
+							</span>
+						{:else if c.global}
+							<a href={c.global.repoUrl}>{c.global.name}</a>
+							<span class="muted small">global target · round {c.round.number}</span>
+						{/if}
 					</dd>
 					<dt>Fork</dt>
 					<dd>

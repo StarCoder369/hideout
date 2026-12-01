@@ -53,6 +53,20 @@ export async function headSha(repo: RepoRef): Promise<string | null> {
 	return branch?.commit?.sha ?? null;
 }
 
+export async function repoInfo(repo: RepoRef) {
+	const info = await gh(`/repos/${repo.full}`);
+	if (!info) return null;
+	return {
+		full: String(info.full_name),
+		owner: String(info.owner?.login ?? '').toLowerCase(),
+		description: String(info.description ?? ''),
+		homepage: info.homepage ? String(info.homepage) : null,
+		stars: Number(info.stargazers_count ?? 0),
+		archived: Boolean(info.archived),
+		private: Boolean(info.private)
+	};
+}
+
 export async function forkOf(
 	repo: RepoRef,
 	upstream: RepoRef

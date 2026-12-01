@@ -19,6 +19,11 @@ export const bugStamp: Record<string, { text: string; tone: Tone }> = {
 	withdrawn: { text: 'Withdrawn', tone: 'plain' }
 };
 
+export const globalBugStamp: Record<string, { text: string; tone: Tone }> = {
+	...bugStamp,
+	waiting: { text: 'Waiting for review', tone: 'info' }
+};
+
 export const orderStamp: Record<string, { text: string; tone: Tone }> = {
 	pending: { text: 'Pending', tone: 'info' },
 	approved: { text: 'Approved', tone: 'ok' },
@@ -29,11 +34,16 @@ export const orderStamp: Record<string, { text: string; tone: Tone }> = {
 
 export function targetStamp(
 	status: string,
-	fixes: { status: string }[]
+	fixes: { status: string }[],
+	global = false
 ): { text: string; tone: Tone } {
 	if (status === 'void') return { text: 'Closed', tone: 'bad' };
-	const merged = fixes.filter((f) => f.status === 'merged').length;
-	if (merged) return { text: `${merged} ${merged === 1 ? 'fix' : 'fixes'} merged`, tone: 'ok' };
+	const done = fixes.filter((f) => f.status === (global ? 'accepted' : 'merged')).length;
+	if (done)
+		return {
+			text: `${done} ${done === 1 ? 'fix' : 'fixes'} ${global ? 'counted' : 'merged'}`,
+			tone: 'ok'
+		};
 	if (fixes.some((f) => ['waiting', 'accepted', 'disputed'].includes(f.status)))
 		return { text: 'Fix sent', tone: 'info' };
 	return { text: 'No fixes yet', tone: 'plain' };

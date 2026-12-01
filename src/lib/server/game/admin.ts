@@ -108,7 +108,7 @@ export async function deskCounts(withAdmin: boolean) {
 	const open = ids(rounds, (r) => r.status === 'open');
 	const ready = ids(rounds, (r) => r.phase === 'ready');
 	const due = ids(rounds, (r) => BUSY_PHASES.includes(r.phase));
-	const [ships, disputes, checks, unmerged, hours, verdicts] = await Promise.all([
+	const [ships, disputes, checks, unmerged, hours, verdicts, globals] = await Promise.all([
 		count(
 			schema.ships,
 			and(eq(schema.ships.status, 'pending'), inArray(schema.ships.roundId, open))
@@ -128,6 +128,7 @@ export async function deskCounts(withAdmin: boolean) {
 			and(
 				eq(schema.bugs.status, 'accepted'),
 				eq(schema.bugs.unmergedReviewed, false),
+				isNull(schema.bugs.globalId),
 				inArray(schema.bugs.roundId, ready)
 			)
 		),
@@ -135,7 +136,15 @@ export async function deskCounts(withAdmin: boolean) {
 			schema.assignments,
 			and(eq(schema.assignments.hoursStatus, 'pending'), inArray(schema.assignments.roundId, open))
 		),
-		cleanShips(due, true).then((s) => s.length)
+		cleanShips(due, true).then((s) => s.length),
+		count(
+			schema.bugs,
+			and(
+				eq(schema.bugs.status, 'waiting'),
+				isNotNull(schema.bugs.globalId),
+				inArray(schema.bugs.roundId, open)
+			)
+		)
 	]);
 	const admin = withAdmin
 		? {
@@ -146,7 +155,7 @@ export async function deskCounts(withAdmin: boolean) {
 				)
 			}
 		: { orders: 0, unified: 0 };
-	return { ships, disputes, checks, unmerged, hours, verdicts, ...admin };
+	return { ships, disputes, checks, unmerged, hours, verdicts, globals, ...admin };
 }
 
 export async function deskOutlook() {
@@ -503,6 +512,11 @@ export async function hoursQueue() {
 			},
 			project: { name: schema.projects.name },
 			owner: { id: builder.id, name: builder.name },
+			global: {
+				id: schema.globalTargets.id,
+				name: schema.globalTargets.name,
+				repoUrl: schema.globalTargets.repoUrl
+			},
 			round: {
 				id: schema.rounds.id,
 				number: schema.rounds.number,
@@ -512,9 +526,10 @@ export async function hoursQueue() {
 		})
 		.from(schema.assignments)
 		.innerJoin(raccoon, eq(raccoon.id, schema.assignments.raccoonId))
-		.innerJoin(schema.ships, eq(schema.ships.id, schema.assignments.shipId))
-		.innerJoin(schema.projects, eq(schema.projects.id, schema.ships.projectId))
-		.innerJoin(builder, eq(builder.id, schema.ships.userId))
+		.leftJoin(schema.ships, eq(schema.ships.id, schema.assignments.shipId))
+		.leftJoin(schema.projects, eq(schema.projects.id, schema.ships.projectId))
+		.leftJoin(builder, eq(builder.id, schema.ships.userId))
+		.leftJoin(schema.globalTargets, eq(schema.globalTargets.id, schema.assignments.globalId))
 		.innerJoin(schema.rounds, eq(schema.rounds.id, schema.assignments.roundId))
 		.where(
 			and(
@@ -656,7 +671,13 @@ const LIST_KEYS = ['shipMinHours'];
 const TUPLE_KEYS = Object.entries(DEFAULT_SEASON_CONFIG)
 	.filter(([k, v]) => Array.isArray(v) && !LIST_KEYS.includes(k))
 	.map(([k]) => k);
-const WHOLE_KEYS = ['targetsPerRaccoon', 'responseHours', 'scoringHours', 'maxPairPrsPerRound'];
+const WHOLE_KEYS = [
+	'targetsPerRaccoon',
+	'responseHours',
+	'scoringHours',
+	'maxPairPrsPerRound',
+	'globalMinStars'
+];
 
 export function checkSeasonConfig(text: string, current: SeasonConfig): SeasonConfig {
 	let parsed: unknown;
@@ -1159,21 +1180,26 @@ export async function unifiedRows() {
 			},
 			fix: { id: schema.assignments.id, approvedHours: schema.assignments.approvedHours },
 			project: { name: schema.projects.name },
+			global: { name: schema.globalTargets.name, repoUrl: schema.globalTargets.repoUrl },
 			user: { id: builder.id, name: builder.name, email: builder.email },
 			round: { number: schema.rounds.number }
 		})
 		.from(schema.unifiedOutbox)
 		.leftJoin(schema.assignments, eq(schema.assignments.id, schema.unifiedOutbox.assignmentId))
-		.innerJoin(
+		.leftJoin(
 			schema.ships,
 			sql`${schema.ships.id} = coalesce(${schema.unifiedOutbox.shipId}, ${schema.assignments.shipId})`
 		)
-		.innerJoin(schema.projects, eq(schema.projects.id, schema.ships.projectId))
+		.leftJoin(schema.projects, eq(schema.projects.id, schema.ships.projectId))
+		.leftJoin(schema.globalTargets, eq(schema.globalTargets.id, schema.assignments.globalId))
 		.innerJoin(
 			builder,
 			sql`${builder.id} = coalesce(${schema.assignments.raccoonId}, ${schema.ships.userId})`
 		)
-		.innerJoin(schema.rounds, eq(schema.rounds.id, schema.ships.roundId))
+		.innerJoin(
+			schema.rounds,
+			sql`${schema.rounds.id} = coalesce(${schema.assignments.roundId}, ${schema.ships.roundId})`
+		)
 		.orderBy(desc(schema.unifiedOutbox.id))
 		.limit(300);
 	return rows;

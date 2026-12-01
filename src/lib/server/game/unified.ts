@@ -62,21 +62,30 @@ async function fixFields(assignmentId: number) {
 			a: schema.assignments,
 			ship: schema.ships,
 			project: { name: schema.projects.name },
+			global: schema.globalTargets,
 			user: schema.users,
 			round: schema.rounds,
 			season: schema.seasons,
 			reviewer: { name: reviewer.name }
 		})
 		.from(schema.assignments)
-		.innerJoin(schema.ships, eq(schema.ships.id, schema.assignments.shipId))
-		.innerJoin(schema.projects, eq(schema.projects.id, schema.ships.projectId))
+		.leftJoin(schema.ships, eq(schema.ships.id, schema.assignments.shipId))
+		.leftJoin(schema.projects, eq(schema.projects.id, schema.ships.projectId))
+		.leftJoin(schema.globalTargets, eq(schema.globalTargets.id, schema.assignments.globalId))
 		.innerJoin(schema.users, eq(schema.users.id, schema.assignments.raccoonId))
 		.innerJoin(schema.rounds, eq(schema.rounds.id, schema.assignments.roundId))
 		.innerJoin(schema.seasons, eq(schema.seasons.id, schema.rounds.seasonId))
 		.leftJoin(reviewer, eq(reviewer.id, schema.assignments.hoursReviewerId))
 		.where(eq(schema.assignments.id, assignmentId));
 	if (!row?.a.forkUrl || !row.a.forkDemoUrl) return null;
-	const { a, ship } = row;
+	const { a, ship, project, global } = row;
+	const target =
+		ship && project
+			? { shipId: ship.id, name: project.name, repoUrl: ship.repoUrl, commitSha: ship.commitSha }
+			: global
+				? { shipId: null, name: global.name, repoUrl: global.repoUrl, commitSha: null }
+				: null;
+	if (!target) return null;
 	const prs = await db
 		.select({ url: schema.bugs.prUrl, title: schema.bugs.prTitle, status: schema.bugs.status })
 		.from(schema.bugs)
@@ -95,12 +104,7 @@ async function fixFields(assignmentId: number) {
 			reviewNote: a.hoursNote,
 			reviewedAt: a.hoursReviewedAt
 		},
-		target: {
-			shipId: ship.id,
-			name: row.project.name,
-			repoUrl: ship.repoUrl,
-			commitSha: ship.commitSha
-		},
+		target,
 		prs,
 		user: row.user,
 		season: row.season,

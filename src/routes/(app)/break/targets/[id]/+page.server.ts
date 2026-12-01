@@ -8,6 +8,7 @@ import { myTargets } from '#lib/server/views.js';
 import { attempt, num, str } from '#lib/server/actions.js';
 import { rateLimit } from '#lib/server/ratelimit.js';
 import { now } from '#lib/server/clock.js';
+import { globalPoints } from '#lib/game/score.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
@@ -34,14 +35,15 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		htDown: ht.down,
 		kairosProjects,
 		kairos: ks.state,
-		fixPoints: config.fixPoints
+		fixPoints: config.fixPoints,
+		globalPoints: globalPoints(config)
 	};
 };
 
 export const actions: Actions = {
 	fix: async ({ request, locals }) => {
 		const f = await request.formData();
-		return attempt(async () => {
+		const res = await attempt(async () => {
 			rateLimit(locals.user!.id, 'fix');
 			return submitFix(locals.user!, {
 				assignmentId: num(f, 'assignmentId'),
@@ -49,7 +51,12 @@ export const actions: Actions = {
 				severity: str(f, 'severity') as Severity,
 				note: str(f, 'note')
 			});
-		}, 'Fix sent! The builder has 24 hours to answer.');
+		});
+		if ('ok' in res && res.ok)
+			res.message = res.result?.globalId
+				? 'Fix sent! A reviewer will check it.'
+				: 'Fix sent! The builder has 24 hours to answer.';
+		return res;
 	},
 	withdraw: async ({ request, locals }) => {
 		const f = await request.formData();

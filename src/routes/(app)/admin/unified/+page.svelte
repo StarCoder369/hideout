@@ -70,11 +70,15 @@
 						<td>{r.o.id}</td>
 						<td>
 							{#if r.fix}<span class="muted">Fixes for</span>{/if}
-							<a href="/review/ships/{r.ship.id}">{r.project.name}</a>
+							{#if r.ship && r.project}
+								<a href="/review/ships/{r.ship.id}">{r.project.name}</a>
+							{:else if r.global}
+								<a href={r.global.repoUrl}>{r.global.name}</a> <span class="muted">(global)</span>
+							{/if}
 							<span class="muted">R{r.round.number}</span>
 						</td>
 						<td><a href="/admin/users/{r.user.id}">{r.user.name}</a></td>
-						<td class="n">{hrs(r.fix ? r.fix.approvedHours : r.ship.approvedHours)}</td>
+						<td class="n">{hrs(r.fix ? r.fix.approvedHours : r.ship?.approvedHours)}</td>
 						<td>
 							<Stamp text={r.o.state} tone={tone[r.o.state as keyof typeof tone] ?? 'plain'} />
 						</td>

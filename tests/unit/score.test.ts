@@ -13,7 +13,8 @@ const cfg: ScoreConfig = {
 	findValue: [2, 6, 16],
 	tierStake: [0, 20, 40],
 	capMultiplier: 3,
-	unbreakableMultiplier: 1.5
+	unbreakableMultiplier: 1.5,
+	globalMultiplier: 0.8
 };
 
 const ship = (over: Partial<ScoreShip> = {}): ScoreShip => ({
@@ -27,6 +28,7 @@ const ship = (over: Partial<ScoreShip> = {}): ScoreShip => ({
 
 const bug = (over: Partial<ScoreBug> = {}): ScoreBug => ({
 	shipId: 1,
+	global: false,
 	raccoonId: 20,
 	severity: 'minor',
 	status: 'merged',
@@ -50,6 +52,25 @@ describe('scoreRound', () => {
 		expect(p.get(20)!.raccoon).toBe(15);
 		expect(p.get(21)?.raccoon ?? 0).toBe(0);
 		expect(p.get(22)?.raccoon ?? 0).toBe(0);
+	});
+
+	it('pays global fixes on accept at the global rate, with no builder hit', () => {
+		const g = { shipId: null, global: true, status: 'accepted', mergedBy: null };
+		const p = scoreRound(
+			cfg,
+			[ship()],
+			[
+				bug({ ...g, severity: 'minor' }),
+				bug({ ...g, severity: 'major' }),
+				bug({ ...g, severity: 'critical' }),
+				bug({ ...g, raccoonId: 21, status: 'waiting' }),
+				bug({ ...g, raccoonId: 22, checkResult: 'rejected' })
+			]
+		);
+		expect(p.get(20)!.raccoon).toBe(4 + 12 + 32);
+		expect(p.get(21)?.raccoon ?? 0).toBe(0);
+		expect(p.get(22)?.raccoon ?? 0).toBe(0);
+		expect(p.get(10)!.builder).toBe(20);
 	});
 
 	it('matches the PDF example: tier 2 with one merged minor is 19', () => {
