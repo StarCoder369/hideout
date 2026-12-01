@@ -72,9 +72,14 @@ export async function submitFix(
 		);
 
 	const [dupe] = await db
-		.select({ id: schema.bugs.id })
-		.from(schema.bugs)
-		.where(eq(schema.bugs.prUrl, `https://github.com/${pr.repo.full}/pull/${pr.number}`));
+	.select({ id: schema.bugs.id })
+	.from(schema.bugs)
+	.where(
+		and(
+			eq(schema.bugs.prUrl, `https://github.com/${pr.repo.full}/pull/${pr.number}`),
+			inArray(schema.bugs.status, ['waiting', 'accepted', 'disputed', 'merged'])
+		)
+	);
 	if (dupe) throw new GameError('That PR was already handed in.');
 
 	const info = await github.getPr(pr.repo, pr.number);
