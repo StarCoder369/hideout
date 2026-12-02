@@ -130,6 +130,22 @@
 							</label>
 							<textarea id="n-{c.a.id}" name="note"></textarea>
 						</div>
+						<div>
+							<label for="d-{c.a.id}">
+								Deflation reason <span class="hint">
+									For QI, needed if you lowered the hours. Just the why, the numbers get added.
+								</span>
+							</label>
+							<textarea id="d-{c.a.id}" name="deflation" rows="2"></textarea>
+						</div>
+						<div>
+							<label for="j-{c.a.id}">
+								Justification <span class="hint">
+									For QI, needed to approve. The raccoon never sees it.
+								</span>
+							</label>
+							<textarea id="j-{c.a.id}" name="justification" rows="4"></textarea>
+						</div>
 						<div class="btns">
 							<button class="btn small leafy" name="approve" value="yes">Approve</button>
 							<button class="btn small berry" name="approve" value="no">Not approved</button>

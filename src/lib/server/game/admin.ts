@@ -1352,7 +1352,13 @@ export async function reopenShip(admin: SessionUser, projectId: number, note: st
 	if (s.status === 'approved')
 		throw new GameError('Approved ships already paid out acorns, so they stay shipped.');
 	if (s.roundStatus === 'closed') throw new GameError('That round is closed.');
-	await reviewShip(admin, s.id, { decision: 'changes', tier: null, approvedHours: null, note });
+	await reviewShip(admin, s.id, {
+		decision: 'changes',
+		tier: null,
+		approvedHours: null,
+		note,
+		qi: { features: '', deflation: '', notes: '' }
+	});
 }
 
 export async function deleteProject(admin: SessionUser, projectId: number) {

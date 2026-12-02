@@ -473,6 +473,22 @@ export const audit = pgTable(
 	(t) => [index('audit_target').on(t.targetType, t.targetId)]
 );
 
+// What reviewers write for QI, sent to Airtable's Justification columns. Kept out of `ships` and
+// `assignments` because maker-facing pages load whole rows of those.
+export const justifications = pgTable('justifications', {
+	id: serial('id').primaryKey(),
+	shipId: integer('ship_id')
+		.unique()
+		.references(() => ships.id),
+	assignmentId: integer('assignment_id')
+		.unique()
+		.references(() => assignments.id),
+	features: text('features').notNull().default(''),
+	deflation: text('deflation').notNull().default(''),
+	notes: text('notes').notNull(),
+	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+});
+
 export const unifiedOutbox = pgTable('unified_outbox', {
 	id: serial('id').primaryKey(),
 	shipId: integer('ship_id')

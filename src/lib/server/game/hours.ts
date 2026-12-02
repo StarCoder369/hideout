@@ -8,7 +8,14 @@ import * as hackatime from '../services/hackatime.js';
 import * as kairos from '../services/kairos.js';
 import * as storage from '../services/storage.js';
 import { roundById } from './season.js';
-import { GameError, callService, isDemoUrl, screenshotBytes } from './ships.js';
+import {
+	GameError,
+	callService,
+	isDemoUrl,
+	screenshotBytes,
+	settleQi,
+	type QiInput
+} from './ships.js';
 import type { SessionUser } from '../session.js';
 
 export type FixShipInput = {
@@ -130,7 +137,7 @@ export async function shipFixes(user: SessionUser, assignmentId: number, input: 
 export async function reviewBreakHours(
 	reviewer: SessionUser,
 	assignmentId: number,
-	input: { approve: boolean; hours: number; note: string }
+	input: { approve: boolean; hours: number; note: string; qi: QiInput }
 ) {
 	await db.transaction(async (tx) => {
 		const [a] = await tx
@@ -161,6 +168,19 @@ export async function reviewBreakHours(
 				throw new GameError(
 					'They withdrew every fix PR on this target (or never sent one), so there are no hours to approve.'
 				);
+			const [kept] = await tx
+				.select()
+				.from(schema.justifications)
+				.where(eq(schema.justifications.assignmentId, a.id));
+			// Technical features for fixes come from the PR titles, so reviewers don't write them.
+			const qi = settleQi(input.qi, kept, hours < max, false);
+			await tx
+				.insert(schema.justifications)
+				.values({ assignmentId: a.id, ...qi })
+				.onConflictDoUpdate({
+					target: schema.justifications.assignmentId,
+					set: { ...qi, updatedAt: now() }
+				});
 		}
 
 		await tx

@@ -239,6 +239,14 @@
 				</dd>
 				{#if ship.reviewNote}<dt>Note</dt>
 					<dd>{ship.reviewNote}</dd>{/if}
+				{#if data.qi}
+					<dt>Features</dt>
+					<dd class="qi">{data.qi.features}</dd>
+					{#if data.qi.deflation}<dt>Deflation</dt>
+						<dd class="qi">{data.qi.deflation}</dd>{/if}
+					<dt>For QI</dt>
+					<dd class="qi">{data.qi.notes}</dd>
+				{/if}
 				<dt>Verdict</dt>
 				<dd>
 					{ship.verdict ? `${verdicts[ship.verdict].label} (${data.verdictBy ?? '-'})` : 'Not yet'}
@@ -246,7 +254,7 @@
 			</dl>
 			{#if data.shipRound.status === 'open'}
 				<details>
-					<summary>Fix the tier</summary>
+					<summary>Fix the tier or the QI fields</summary>
 					<form method="POST" action="?/review" use:enhance class="stack fix-tier">
 						<input type="hidden" name="decision" value="approved" />
 						<input type="hidden" name="approvedHours" value={ship.approvedHours} />
@@ -262,7 +270,34 @@
 						<p class="muted small">
 							Hours stay at {hrs(ship.approvedHours)}. They can't be changed here after approval.
 						</p>
-						<button class="btn small">Save tier</button>
+						<div class="field">
+							<label for="fix-features">Technical features</label>
+							<textarea id="fix-features" name="features" rows="2" value={data.qi?.features ?? ''}
+							></textarea>
+						</div>
+						{#if (ship.approvedHours ?? 0) < ship.claimedHours}
+							<div class="field">
+								<label for="fix-deflation">Deflation reason</label>
+								<textarea
+									id="fix-deflation"
+									name="deflation"
+									rows="2"
+									value={data.qi?.deflation ?? ''}></textarea>
+							</div>
+						{/if}
+						<div class="field">
+							<label for="fix-justification">Justification</label>
+							<textarea
+								id="fix-justification"
+								name="justification"
+								rows="6"
+								value={data.qi?.notes ?? ''}></textarea>
+						</div>
+						<p class="muted small">
+							These go to Airtable for QI. Saving sends the ship to Airtable again (it waits for an
+							admin), and the maker isn't told unless the tier changed.
+						</p>
+						<button class="btn small">Save</button>
 					</form>
 				</details>
 			{/if}
@@ -328,6 +363,44 @@
 							required
 						/>
 					</div>
+					<p class="muted small">
+						The next three go to Airtable for QI. The maker never sees them.
+					</p>
+					<div class="field">
+						<label for="features">
+							Technical features <span class="hint">
+								Required. What it has that explains the hours, not just the stack.
+							</span>
+						</label>
+						<textarea
+							id="features"
+							name="features"
+							rows="2"
+							required
+							value={data.qi?.features ?? ''}></textarea>
+					</div>
+					<div class="field">
+						<label for="deflation">
+							Deflation reason <span class="hint">
+								Required if you lowered the hours. Just the why, the numbers get added.
+							</span>
+						</label>
+						<textarea id="deflation" name="deflation" rows="2" value={data.qi?.deflation ?? ''}
+						></textarea>
+					</div>
+					<div class="field">
+						<label for="justification">
+							Justification <span class="hint">
+								Required. Level, commits vs hours, AI, then "Approving N hours".
+							</span>
+						</label>
+						<textarea
+							id="justification"
+							name="justification"
+							rows="6"
+							required
+							value={data.qi?.notes ?? ''}></textarea>
+					</div>
 				{/if}
 
 				<div class="field">
@@ -349,6 +422,9 @@
 </div>
 
 <style>
+	.qi {
+		white-space: pre-wrap;
+	}
 	.crumbs {
 		display: flex;
 		justify-content: space-between;

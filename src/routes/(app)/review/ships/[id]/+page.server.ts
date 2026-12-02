@@ -1,7 +1,12 @@
 import { error } from '@sveltejs/kit';
 import { requireStaff } from '#lib/server/guards.js';
 import { shipDetail } from '#lib/server/game/admin.js';
-import { GameError, reviewShip, type ReviewInput } from '#lib/server/game/ships.js';
+import {
+	GameError,
+	reviewShip,
+	shipJustification,
+	type ReviewInput
+} from '#lib/server/game/ships.js';
 import { attempt, num, str } from '#lib/server/actions.js';
 import * as kairos from '#lib/server/services/kairos.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -20,6 +25,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		...rest,
 		maker,
 		shipRound: round,
+		qi: await shipJustification(id),
 		kairos: await kairos.summaryOrDown(
 			{ id: maker.id, hcaId, slackId: maker.slackId },
 			rest.ship.kairosProjects,
@@ -51,7 +57,12 @@ export const actions: Actions = {
 				decision,
 				tier: num(f, 'tier') || null,
 				approvedHours: decision === 'approved' ? hours : null,
-				note: str(f, 'note')
+				note: str(f, 'note'),
+				qi: {
+					features: str(f, 'features'),
+					deflation: str(f, 'deflation'),
+					notes: str(f, 'justification')
+				}
 			});
 		}, done[decision] ?? 'Saved.');
 	}
