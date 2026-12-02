@@ -19,6 +19,7 @@ import { now } from '../clock.js';
 import { logAudit } from '../audit.js';
 import { notify } from '../notify.js';
 import { inviteCounts } from '../invites.js';
+import { mustStepAside } from '../users.js';
 import { DEFAULT_SEASON_CONFIG, type SeasonConfig } from '../db/schema.js';
 import { counts as bugCounts } from '../../game/score.js';
 import { itemPrice } from '../../game/price.js';
@@ -483,7 +484,7 @@ export async function settleUnmerged(
 	if (!row) throw new GameError('That fix was not found.');
 	if (row.bug.status !== 'accepted' || row.bug.unmergedReviewed)
 		throw new GameError('This one is already settled.');
-	if (reviewer.id === row.raccoon.id || reviewer.id === row.builder.id)
+	if (await mustStepAside(reviewer.id, [row.raccoon.id, row.builder.id]))
 		throw new GameError("You're part of this one, let someone else decide.");
 	const rounds = await allRounds();
 	if (rounds.find((r) => r.id === row.bug.roundId)?.phase !== 'ready')
