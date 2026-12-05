@@ -331,9 +331,9 @@ export const bugs = pgTable(
 		index('bugs_ship').on(t.shipId),
 		index('bugs_global').on(t.globalId),
 		index('bugs_raccoon').on(t.raccoonId),
-		uniqueIndex('bugs_pr_url_active')
+		uniqueIndex('bugs_pr_url_live')
 			.on(t.prUrl)
-			.where(sql`status in ('waiting', 'accepted', 'disputed', 'merged')`)
+			.where(sql`status <> 'withdrawn'`)
 	]
 );
 
