@@ -40,7 +40,8 @@ export const actions: Actions = {
 				await reviewBreakHours(me, num(f, 'assignmentId'), {
 					approve,
 					hours,
-					note: str(f, 'note')
+					note: str(f, 'note'),
+					qi: { features: '', deflation: str(f, 'deflation'), notes: str(f, 'justification') }
 				});
 			},
 			approve ? 'Hours approved and paid.' : 'Hours not approved.'

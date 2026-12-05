@@ -30,7 +30,7 @@
 {:else}
 	<div class="cards">
 		{#each data.fixes as u (u.bug.id)}
-			<FixCard row={u} me={data.me.id}>
+			<FixCard row={u} me={data.me.id} staff={data.staffIds}>
 				{#snippet tags()}
 					<Stamp text={u.bug.severity} tone={sevTone[u.bug.severity]} />
 				{/snippet}

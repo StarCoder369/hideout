@@ -8,6 +8,7 @@
 	let {
 		row,
 		me,
+		staff,
 		tags,
 		facts,
 		children,
@@ -23,6 +24,7 @@
 			builder?: Person;
 		};
 		me: number;
+		staff: number[];
 		tags?: Snippet;
 		facts?: Snippet;
 		children?: Snippet;
@@ -30,6 +32,9 @@
 	} = $props();
 
 	const party = $derived(row.raccoon.id === me || row.builder?.id === me);
+	const stepAside = $derived(
+		party && staff.some((id) => id !== row.raccoon.id && id !== row.builder?.id)
+	);
 </script>
 
 <article class="card">
@@ -62,9 +67,12 @@
 		{@render facts?.()}
 	</dl>
 	{@render children?.()}
-	{#if party}
+	{#if stepAside}
 		<p class="actions muted">You're on this one, so someone else on the team decides.</p>
 	{:else}
+		{#if party}
+			<p class="muted small">You're on this one, but nobody else on the team can decide it.</p>
+		{/if}
 		{@render decide()}
 	{/if}
 </article>

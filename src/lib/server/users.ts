@@ -1,5 +1,5 @@
-import { eq } from 'drizzle-orm';
-import { db, schema } from './db/index.js';
+import { eq, inArray } from 'drizzle-orm';
+import { db, schema, type Tx } from './db/index.js';
 import { config } from './config.js';
 import { inviterByCode, notifyJoined } from './invites.js';
 import { joinChannels } from './services/slack.js';
@@ -72,4 +72,22 @@ export function isEligible(user: { verification: string }) {
 
 export function isStaff(user: { role: string } | null) {
 	return user?.role === 'reviewer' || user?.role === 'admin';
+}
+
+export async function staffIds(tx?: Tx) {
+	const rows = await (tx ?? db)
+		.select({ id: schema.users.id })
+		.from(schema.users)
+		.where(inArray(schema.users.role, ['reviewer', 'admin']));
+	return rows.map((r) => r.id);
+}
+
+// Someone on a fix can still decide it when nobody else on staff could.
+export async function mustStepAside(
+	reviewerId: number,
+	parties: (number | null | undefined)[],
+	tx?: Tx
+) {
+	if (!parties.includes(reviewerId)) return false;
+	return (await staffIds(tx)).some((id) => !parties.includes(id));
 }

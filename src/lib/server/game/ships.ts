@@ -313,7 +313,40 @@ export type ReviewInput = {
 	tier: number | null;
 	approvedHours: number | null;
 	note: string;
+	qi: QiInput;
 };
+
+export type QiInput = { features: string; deflation: string; notes: string };
+
+export async function shipJustification(shipId: number) {
+	const [row] = await db
+		.select()
+		.from(schema.justifications)
+		.where(eq(schema.justifications.shipId, shipId));
+	return row ?? null;
+}
+
+// Blank fields keep what was saved before, so the tier fix form (which sends none) changes nothing.
+export function settleQi(
+	input: QiInput,
+	kept: QiInput | null | undefined,
+	deflated: boolean,
+	needsFeatures = true
+): QiInput {
+	const pick = (k: keyof QiInput, max: number) =>
+		(input[k].trim() || kept?.[k] || '').slice(0, max);
+	const qi = {
+		features: pick('features', 2000),
+		deflation: deflated ? pick('deflation', 2000) : '',
+		notes: pick('notes', 5000)
+	};
+	if (needsFeatures && !qi.features)
+		throw new GameError('Write the technical features for QI before approving.');
+	if (deflated && !qi.deflation)
+		throw new GameError('You lowered the hours, so say why in the deflation reason.');
+	if (!qi.notes) throw new GameError('Write the justification for QI before approving.');
+	return qi;
+}
 
 export async function reviewShip(reviewer: SessionUser, shipId: number, input: ReviewInput) {
 	const { config } = await gameState();
@@ -339,6 +372,18 @@ export async function reviewShip(reviewer: SessionUser, shipId: number, input: R
 			const hours = input.approvedHours ?? 0;
 			if (hours < 0 || hours > s.claimedHours)
 				throw new GameError(`Approved hours must be 0 to ${s.claimedHours}.`);
+			const [kept] = await tx
+				.select()
+				.from(schema.justifications)
+				.where(eq(schema.justifications.shipId, shipId));
+			const qi = settleQi(input.qi, kept, hours < s.claimedHours);
+			await tx
+				.insert(schema.justifications)
+				.values({ shipId, ...qi })
+				.onConflictDoUpdate({
+					target: schema.justifications.shipId,
+					set: { ...qi, updatedAt: now() }
+				});
 
 			await tx
 				.update(schema.ships)
@@ -347,7 +392,8 @@ export async function reviewShip(reviewer: SessionUser, shipId: number, input: R
 					tier: input.tier,
 					approvedHours: hours,
 					reviewerId: reviewer.id,
-					reviewNote: input.note.trim() || null,
+					// The fix form on an approved ship has no note box, so keep the one the maker already has.
+					reviewNote: input.note.trim() || (s.status === 'approved' ? s.reviewNote : null),
 					reviewedAt: now()
 				})
 				.where(eq(schema.ships.id, shipId));
@@ -375,18 +421,22 @@ export async function reviewShip(reviewer: SessionUser, shipId: number, input: R
 					set: { state: 'waiting', error: null }
 				});
 			const bonus = s.status === 'approved' ? 0 : await payReferral(tx, s, reviewer.id);
-			await notify(
-				s.userId,
-				{
-					kind: 'ship.approved',
-					title:
-						s.status === 'approved' ? 'Your ship review was updated' : 'Your project was approved',
-					body: `Tier ${input.tier}, ${hours} hours approved (${amount} acorns).${bonus ? ` Plus ${bonus} bonus acorns for joining with an invite.` : ''}`,
-					link: `/projects/${s.projectId}`,
-					dedupeKey: s.status === 'approved' ? undefined : `ship.approved.${s.id}`
-				},
-				tx
-			);
+			const unchanged = s.status === 'approved' && s.tier === input.tier && s.approvedHours === hours;
+			if (!unchanged)
+				await notify(
+					s.userId,
+					{
+						kind: 'ship.approved',
+						title:
+							s.status === 'approved'
+								? 'Your ship review was updated'
+								: 'Your project was approved',
+						body: `Tier ${input.tier}, ${hours} hours approved (${amount} acorns).${bonus ? ` Plus ${bonus} bonus acorns for joining with an invite.` : ''}`,
+						link: `/projects/${s.projectId}`,
+						dedupeKey: s.status === 'approved' ? undefined : `ship.approved.${s.id}`
+					},
+					tx
+				);
 		} else {
 			await tx
 				.update(schema.ships)
